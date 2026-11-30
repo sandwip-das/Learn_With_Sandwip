@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #FAF7F2;
+  --color-surface: #FFFFFF;
+  --color-primary: #15803D;
+  --color-primary-hover: #166534;
+  --color-accent: #D97706;
+  --color-text: #1F2933;
+  --color-border: #E4E0D8;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Visible accessible focus ring using emerald/amber (zero blue) */
+*:focus-visible {
+  outline: 2px solid #15803D;
+  outline-offset: 2px;
+}
