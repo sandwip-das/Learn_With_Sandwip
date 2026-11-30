@@ -11,6 +11,9 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "insecure-dev-key-change-before-deploy
 
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
+if not DEBUG and SECRET_KEY == "insecure-dev-key-change-before-deploy":
+    raise RuntimeError("Set a strong SECRET_KEY before running with DEBUG=False.")
+
 ALLOWED_HOSTS = [
     h.strip() for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()
 ]
@@ -135,7 +138,7 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
-        "rest_framework.permissions.IsAuthenticated",
+        "apps.identity.permissions.ActiveAccountPermission",
     ),
     "DEFAULT_PAGINATION_CLASS": "shared.pagination.standard.StandardResultsSetPagination",
     "PAGE_SIZE": 20,

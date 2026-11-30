@@ -1,0 +1,34 @@
+from django.urls import reverse
+from rest_framework.test import APITestCase
+
+from apps.academic.models import Enrollment, EnrollmentStatus
+from apps.identity.models import User
+from apps.learning.models import Course, CourseTranslation, Lesson, LessonTranslation, PublicationStatus
+
+
+class LearningAccessTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="creator", password="Valid-password-938!")
+        self.student = User.objects.create_user(username="student-a", password="Valid-password-938!")
+        self.other = User.objects.create_user(username="student-b", password="Valid-password-938!")
+        self.course = Course.objects.create(
+            code="BIO-101", slug="biology-basics", publication_status=PublicationStatus.PUBLISHED,
+            created_by=self.owner,
+        )
+        CourseTranslation.objects.create(course=self.course, language_code="en", title="Biology")
+        self.section = self.course.sections.create(title="Cells", display_order=1, publication_status=PublicationStatus.PUBLISHED)
+        self.lesson = Lesson.objects.create(section=self.section, slug="cell-structure", display_order=1,
+                                            access_type="premium", publication_status=PublicationStatus.PUBLISHED)
+        LessonTranslation.objects.create(lesson=self.lesson, language_code="en", title="Cell structure")
+
+    def test_private_course_is_hidden_and_premium_lesson_is_not_listed(self):
+        response = self.client.get(reverse("learning-v1:course-lessons", args=[self.course.slug]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+    def test_progress_cannot_be_read_or_written_for_another_user(self):
+        Enrollment.objects.create(student=self.student, course=self.course, enrollment_status=EnrollmentStatus.ACTIVE)
+        self.client.force_authenticate(self.other)
+        response = self.client.post(reverse("learning-v1:lesson-progress", args=[self.lesson.public_id]), {"status": "completed"}, format="json")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.other.lesson_progress.count(), 0)

@@ -41,6 +41,8 @@ class UserManager(BaseUserManager):
     ):
         if not username or not username.strip():
             raise ValueError("A valid username is required.")
+        if email and "@" in email and not email.rsplit("@", 1)[1].strip():
+            raise ValueError("Email domain is required.")
 
         username = username.strip()
         normalized_email = self._normalize_optional_email(email)
@@ -154,3 +156,7 @@ class User(AbstractBaseUser, PermissionsMixin, PublicIdModel, TimeStampedModel):
             self.is_active
             and self.account_status == AccountStatus.ACTIVE
         )
+
+    def has_usable_password(self) -> bool:
+        """Prevent blocked account states from authenticating through Django auth."""
+        return self.can_authenticate and super().has_usable_password()
