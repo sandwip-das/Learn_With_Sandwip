@@ -39,7 +39,7 @@ class StaffCourseView(generics.ListCreateAPIView):
         return Course.objects.filter(Q(created_by=self.request.user) | Q(primary_instructor=self.request.user)).order_by("id")
 
     def perform_create(self, serializer):
-        serializer.save(created_by=self.request.user)
+        serializer.save(created_by=self.request.user, publication_status=PublicationStatus.DRAFT)
 
 
 class StaffCourseDetailView(generics.RetrieveUpdateDestroyAPIView):

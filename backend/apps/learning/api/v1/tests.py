@@ -33,8 +33,9 @@ class LearningAccessTests(APITestCase):
         response = client.post("/api/v1/platform/staff/courses/", {
             "code": "EMPTY-1", "slug": "empty-course", "publication_status": "published",
         }, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(Course.objects.filter(code="EMPTY-1").exists())
+        self.assertEqual(response.status_code, 201)
+        course = Course.objects.get(code="EMPTY-1")
+        self.assertEqual(course.publication_status, PublicationStatus.DRAFT)
 
     def test_taxonomy_discovery_is_public_and_returns_active_catalog(self):
         from apps.learning.models import LearningDomain, Subject
