@@ -12,7 +12,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
+ARG INTERNAL_API_BASE_URL=http://localhost:8000/api/v1
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+ENV INTERNAL_API_BASE_URL=${INTERNAL_API_BASE_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN npm run build

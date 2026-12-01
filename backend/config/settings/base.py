@@ -102,10 +102,13 @@ def get_database_config() -> dict:
                 },
             }
         }
+    if engine != "sqlite":
+        raise ValueError(f"Unsupported DATABASE_ENGINE: {engine!r}. Choose 'sqlite' or 'postgresql'.")
     return {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / os.environ.get("SQLITE_NAME", "db.sqlite3"),
+            "NAME": os.environ.get("SQLITE_NAME", str(BASE_DIR / "db.sqlite3")),
+            "OPTIONS": {"timeout": int(os.environ.get("SQLITE_TIMEOUT", "20"))},
         }
     }
 

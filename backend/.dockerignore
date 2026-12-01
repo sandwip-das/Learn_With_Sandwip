@@ -1,15 +1,21 @@
+﻿# Dependencies and interpreter files
 venv/
 .venv/
 __pycache__/
 *.py[cod]
 *$py.class
+
+# Local state is bind-mounted or volume-backed, never baked into an image.
 *.sqlite3
 db.sqlite3
-.env
-.env.*
-!.env.example
 media/
 staticfiles/
 logs/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
 .pytest_cache/
 .git/

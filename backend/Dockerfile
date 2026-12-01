@@ -2,6 +2,7 @@
 # Learn With Sandwip — Backend Dockerfile (Independent Server)
 # ============================================================
 FROM python:3.12-slim AS builder
+ARG BUILD_ENV=production
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,10 +17,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements/base.txt requirements/production.txt ./requirements/
+COPY requirements/base.txt requirements/development.txt requirements/production.txt ./requirements/
 RUN python -m venv /opt/venv && \
     /opt/venv/bin/pip install --upgrade pip && \
-    /opt/venv/bin/pip install -r requirements/production.txt
+    if [ "$BUILD_ENV" = "development" ]; then \
+      /opt/venv/bin/pip install -r requirements/development.txt; \
+    else \
+      /opt/venv/bin/pip install -r requirements/production.txt; \
+    fi
 
 
 FROM python:3.12-slim AS runtime
@@ -27,7 +32,8 @@ FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    DJANGO_SETTINGS_MODULE=config.settings.production
+    DJANGO_SETTINGS_MODULE=config.settings.production \
+    SQLITE_NAME=/app/data/db.sqlite3
 
 WORKDIR /app
 
@@ -43,7 +49,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /opt/venv /opt/venv
 COPY . .
 
-RUN mkdir -p /app/staticfiles /app/media /app/logs && \
+RUN mkdir -p /app/staticfiles /app/media /app/logs /app/data && \
     chown -R appuser:appgroup /app
 
 USER appuser

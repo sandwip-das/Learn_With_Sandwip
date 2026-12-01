@@ -1,21 +1,67 @@
-# Standalone Backend Stack (Runs on Backend Server independently of Frontend)
+﻿# Backend local development stack. PostgreSQL and SQLite run in parallel, but the app writes
+# to exactly one selected database (DATABASE_ENGINE); this is not automatic replication.
 services:
-  db:
+  postgres:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-lws_db}
       POSTGRES_USER: ${POSTGRES_USER:-lws_app}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lws_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+    ports:
+      - "${POSTGRES_PORT_FORWARD:-127.0.0.1:5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lws_app} -d ${POSTGRES_DB:-lws_db}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BUILD_ENV: development
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.development}
+      DEBUG: ${DEBUG:-True}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in backend/.env}
+      DATABASE_ENGINE: ${DATABASE_ENGINE:-sqlite}
+      SQLITE_NAME: ${SQLITE_NAME:-/app/data/db.sqlite3}
+      SQLITE_TIMEOUT: ${SQLITE_TIMEOUT:-20}
+      POSTGRES_DB: ${POSTGRES_DB:-lws_db}
+      POSTGRES_USER: ${POSTGRES_USER:-lws_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lws_dev_password}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,0.0.0.0}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - .:/app
+      - backend_venv:/opt/venv
+      - sqlite_data:/app/data
+      - backend_media:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py runserver 0.0.0.0:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
   redis:
+    profiles: ["async"]
     image: redis:7-alpine
     restart: unless-stopped
     command: redis-server --appendonly yes
@@ -27,84 +73,74 @@ services:
       timeout: 5s
       retries: 5
 
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.production}
-      DATABASE_ENGINE: postgresql
-      POSTGRES_HOST: db
-      POSTGRES_PORT: 5432
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/1
-      CELERY_RESULT_BACKEND: redis://redis:6379/2
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
-    volumes:
-      - backend_media:/app/media
-      - backend_static:/app/staticfiles
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             python manage.py collectstatic --noinput &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"
-
   celery_worker:
+    profiles: ["async"]
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        BUILD_ENV: development
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.production}
-      DATABASE_ENGINE: postgresql
-      POSTGRES_HOST: db
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.development}
+      DATABASE_ENGINE: ${DATABASE_ENGINE:-sqlite}
+      SQLITE_NAME: ${SQLITE_NAME:-/app/data/db.sqlite3}
+      SQLITE_TIMEOUT: ${SQLITE_TIMEOUT:-20}
+      POSTGRES_DB: ${POSTGRES_DB:-lws_db}
+      POSTGRES_USER: ${POSTGRES_USER:-lws_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lws_dev_password}
+      POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
     volumes:
+      - .:/app
+      - backend_venv:/opt/venv
+      - sqlite_data:/app/data
       - backend_media:/app/media
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
     command: celery -A config worker --loglevel=info
 
   celery_beat:
+    profiles: ["async"]
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        BUILD_ENV: development
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.production}
-      DATABASE_ENGINE: postgresql
-      POSTGRES_HOST: db
+      DJANGO_SETTINGS_MODULE: ${DJANGO_SETTINGS_MODULE:-config.settings.development}
+      DATABASE_ENGINE: ${DATABASE_ENGINE:-sqlite}
+      SQLITE_NAME: ${SQLITE_NAME:-/app/data/db.sqlite3}
+      SQLITE_TIMEOUT: ${SQLITE_TIMEOUT:-20}
+      POSTGRES_DB: ${POSTGRES_DB:-lws_db}
+      POSTGRES_USER: ${POSTGRES_USER:-lws_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lws_dev_password}
+      POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: redis://redis:6379/1
       CELERY_RESULT_BACKEND: redis://redis:6379/2
+    volumes:
+      - .:/app
+      - backend_venv:/opt/venv
+      - sqlite_data:/app/data
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
     command: celery -A config beat --loglevel=info
 
 volumes:
   postgres_data:
+  sqlite_data:
   redis_data:
   backend_media:
-  backend_static:
+  backend_venv:
