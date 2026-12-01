@@ -5,6 +5,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 
 from apps.academic.models import Enrollment, EnrollmentStatus, LessonProgress, ProgressStatus
+from apps.commerce.models import EntitlementScope, EntitlementStatus, UserEntitlement
 from apps.learning.models import (
     Course, CourseSection, CourseTranslation, Lesson, LessonContentBlock,
     LessonTranslation, PublicationStatus,
@@ -86,11 +87,25 @@ class CourseLessonsView(generics.ListAPIView):
         if self.request.user.is_authenticated and not getattr(self.request.user, "can_authenticate", True):
             return Lesson.objects.none()
         if self.request.user.is_authenticated:
+            now = timezone.now()
             enrolled_courses = Enrollment.objects.filter(
                 student=self.request.user,
                 enrollment_status=EnrollmentStatus.ACTIVE,
-            ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())).values("course_id")
+            ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now)).filter(
+                Q(batch__isnull=True) | Q(batch__status=BatchStatus.ACTIVE)
+            ).values("course_id")
+            direct_entitlements = UserEntitlement.objects.filter(
+                user=self.request.user,
+                entitlement_scope=EntitlementScope.COURSE,
+                status=EntitlementStatus.ACTIVE,
+                resource_public_id__in=Course.objects.filter(
+                    publication_status=PublicationStatus.PUBLISHED,
+                    archived_at__isnull=True,
+                ).values("public_id"),
+                valid_from__lte=now,
+            ).filter(Q(valid_until__isnull=True) | Q(valid_until__gt=now)).values_list("resource_public_id", flat=True)
             visible_lessons |= Q(access_type="premium", section__course_id__in=enrolled_courses)
+            visible_lessons |= Q(access_type="premium", section__course__public_id__in=direct_entitlements)
         return Lesson.objects.filter(
             section__course__slug=self.kwargs["slug"],
             section__course__publication_status=PublicationStatus.PUBLISHED,
