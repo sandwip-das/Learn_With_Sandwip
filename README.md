@@ -33,6 +33,10 @@ Redis and Celery remain optional until needed: start them with `docker compose -
 2. Set `NEXT_PUBLIC_API_BASE_URL` to the backend URL reachable by users' browsers. For local development, `http://localhost:8000/api/v1` is appropriate; for a separate server, use its public HTTPS URL.
 3. From `frontend/`, run `docker compose up --build`. The service publishes port 3000.
 
+### Backend API additions
+
+Public catalog discovery is available at `GET /api/v1/learning/taxonomy/`; published CMS pages and public navigation are read at `/api/v1/platform/cms/` and `/api/v1/platform/navigation/`. Authenticated learners can submit lesson feedback at `/api/v1/academic/lessons/{lesson_public_id}/feedback/` and list only their own entries at `/api/v1/academic/me/feedback/`. Feedback requires an active enrollment, and ratings are limited to 1–5. Public CMS and catalog APIs exclude unpublished records and unsafe assets. Staff course metadata list/create/read/update/delete is available under `/api/v1/platform/staff/courses/` and requires the `course.manage` permission; results and detail access are limited to courses created by or assigned to the authenticated staff member. Lesson-level authoring, reports, audit queries, payment processing, and code execution are not exposed until their authorization/workflow/integration requirements are implemented.
+
 ### Production
 
 Use `backend/docker-compose.production.yml` with real, externally managed secrets, PostgreSQL, `DEBUG=False`, and the correct `ALLOWED_HOSTS`. Deploy frontend and backend separately behind HTTPS/reverse-proxy infrastructure. The development Compose files use Django's development server and are not production deployment files.

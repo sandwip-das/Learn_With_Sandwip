@@ -11,7 +11,24 @@ from apps.learning.models import (
 )
 from apps.platform.models import AssetScanStatus, AssetVisibility
 from apps.academic.models import BatchStatus
+from apps.learning.models import CourseCategory, LearningDomain, Subject, SubjectTopic
 from .serializers import CourseSerializer, LessonSerializer
+
+
+class TaxonomyView(generics.ListAPIView):
+    """Public active taxonomy discovery; parent identifiers are public UUIDs."""
+    permission_classes = []
+    pagination_class = None
+
+    def list(self, request, *args, **kwargs):
+        from rest_framework.response import Response
+        return Response({
+            "domains": list(LearningDomain.objects.filter(is_active=True).values("public_id", "code", "name", "description", "display_order")), 
+            "subjects": list(Subject.objects.filter(is_active=True, domain__is_active=True).values("public_id", "domain__public_id", "code", "name", "description", "display_order")),
+            "topics": list(SubjectTopic.objects.filter(is_active=True, subject__is_active=True, subject__domain__is_active=True).values("public_id", "subject__public_id", "parent_topic__public_id", "name", "slug", "description", "display_order")),
+            "categories": list(CourseCategory.objects.filter(is_active=True).values("public_id", "name", "slug", "description", "display_order")),
+        })
+
 
 
 def requested_language(request):

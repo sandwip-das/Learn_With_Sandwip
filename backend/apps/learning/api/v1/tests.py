@@ -21,6 +21,30 @@ class LearningAccessTests(APITestCase):
                                             access_type="premium", publication_status=PublicationStatus.PUBLISHED)
         LessonTranslation.objects.create(lesson=self.lesson, language_code="en", title="Cell structure")
 
+    def test_staff_course_creation_cannot_publish_empty_course(self):
+        from apps.identity.models import Permission, Role, RolePermission, UserRoleAssignment
+        from rest_framework.test import APIClient
+        permission = Permission.objects.create(code="course.manage", module_code="learning", resource_code="course", action_code="manage")
+        role = Role.objects.create(name="Course Manager", code="course-manager")
+        RolePermission.objects.create(role=role, permission=permission)
+        UserRoleAssignment.objects.create(user=self.owner, role=role, assigned_by=self.owner, scope_type="global")
+        client = APIClient()
+        client.force_authenticate(self.owner)
+        response = client.post("/api/v1/platform/staff/courses/", {
+            "code": "EMPTY-1", "slug": "empty-course", "publication_status": "published",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Course.objects.filter(code="EMPTY-1").exists())
+
+    def test_taxonomy_discovery_is_public_and_returns_active_catalog(self):
+        from apps.learning.models import LearningDomain, Subject
+        domain = LearningDomain.objects.create(code="BIO", name="Biology")
+        Subject.objects.create(domain=domain, code="CELL", name="Cell biology")
+        response = self.client.get(reverse("learning-v1:taxonomy"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["domains"][0]["code"], "BIO")
+        self.assertEqual(response.data["subjects"][0]["code"], "CELL")
+
     def test_private_course_is_hidden_and_premium_lesson_is_not_listed(self):
         response = self.client.get(reverse("learning-v1:course-lessons", args=[self.course.slug]))
         self.assertEqual(response.status_code, 200)
