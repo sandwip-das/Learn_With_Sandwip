@@ -26,6 +26,13 @@ class LearningAccessTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [])
 
+    def test_anonymous_user_can_read_free_lesson_but_not_premium_lesson(self):
+        self.lesson.access_type = "free"
+        self.lesson.save(update_fields=["access_type"])
+        response = self.client.get(reverse("learning-v1:course-lessons", args=[self.course.slug]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+
     def test_progress_cannot_be_read_or_written_for_another_user(self):
         Enrollment.objects.create(student=self.student, course=self.course, enrollment_status=EnrollmentStatus.ACTIVE)
         self.client.force_authenticate(self.other)

@@ -74,7 +74,7 @@ class BookmarkLessonView(APIView):
             )
         except Lesson.DoesNotExist as exc:
             raise NotFound() from exc
-        if lesson.access_type == "premium" and not Enrollment.objects.filter(
+        if not Enrollment.objects.filter(
             student=request.user,
             course=lesson.section.course,
             enrollment_status=EnrollmentStatus.ACTIVE,

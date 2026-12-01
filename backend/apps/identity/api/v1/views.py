@@ -1,9 +1,9 @@
 from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth.password_validation import validate_password
-from rest_framework import generics, status
+
+from rest_framework import generics, serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.response import Response
 from rest_framework.generics import GenericAPIView
+from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -19,6 +19,7 @@ class RegisterView(generics.CreateAPIView):
 class LoginView(GenericAPIView):
     serializer_class = LoginSerializer
     permission_classes = [AllowAny]
+    throttle_classes = []
     throttle_scope = "auth"
 
     def post(self, request):
@@ -39,8 +40,22 @@ class LoginView(GenericAPIView):
         })
 
 
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField(required=False, allow_blank=False)
+
+
+class LoginResponseSerializer(serializers.Serializer):
+    access = serializers.CharField()
+    refresh = serializers.CharField()
+    user = serializers.DictField()
+
+
+class PasswordChangeResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
 class LogoutView(GenericAPIView):
-    serializer_class = RegisterSerializer
+    serializer_class = LogoutSerializer
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

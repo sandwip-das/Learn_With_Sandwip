@@ -47,6 +47,8 @@ class UserManager(BaseUserManager):
         username = username.strip()
         normalized_email = self._normalize_optional_email(email)
         normalized_phone = self._normalize_optional_phone(phone_number)
+        if normalized_email and self.model.objects.using(self._db).filter(email__iexact=normalized_email).exists():
+            raise ValueError("A user with this email already exists.")
 
         extra_fields.setdefault("is_active", True)
         extra_fields.setdefault("is_staff", False)

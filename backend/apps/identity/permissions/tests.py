@@ -51,11 +51,23 @@ class ScopedPermissionTests(APITestCase):
     def test_resource_grant_requires_matching_scope(self):
         from uuid import uuid4
         target = uuid4()
-        self.grant(scope_type="course", scope_public_id=target)
+        grant = self.grant(scope_type="course", scope_public_id=target)
         request = self.factory.get("/")
         request.user = self.user
         view = ProtectedView()
+        view.required_permission = "course.read"
+        permission = HasPermissionCode()
+        permission.permission_code = "course.read"
+        permission.scope_type = "course"
+        permission.scope_public_id = target
+        view.initkwargs = {"required_permission": "course.read"}
         view.get_scope = lambda request, view, obj=None: ("course", target)
-        self.assertTrue(HasPermissionCode().has_permission(request, view))
+        view.request = request
+        view.args = ()
+        view.kwargs = {}
+        view.format_kwarg = None
+        request.parser_context = {"view": view}
+        self.assertTrue(permission.has_permission(request, view))
         view.get_scope = lambda request, view, obj=None: ("course", uuid4())
-        self.assertFalse(HasPermissionCode().has_permission(request, view))
+        permission.scope_public_id = view.get_scope(request, view)[1]
+        self.assertFalse(permission.has_permission(request, view))

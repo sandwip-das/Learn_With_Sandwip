@@ -30,10 +30,15 @@ class HasPermissionCode(BasePermission):
     def has_permission(self, request, view):
         if not ActiveAccountPermission().has_permission(request, view):
             return False
-        code = self.permission_code or getattr(view, "required_permission", None)
+        code = self.permission_code or getattr(view, "required_permission", None) or getattr(getattr(view, "cls", None), "required_permission", None)
+        if code is None:
+            initkwargs = getattr(view, "initkwargs", {})
+            code = initkwargs.get("required_permission")
         if not code:
             return False
         scope_type, scope_id = self.get_scope(request, view)
+        scope_type = getattr(view, "scope_type", scope_type)
+        scope_id = getattr(view, "scope_public_id", scope_id)
         if scope_type != "global" and not scope_id and not getattr(view, "swagger_fake_view", False):
             return False
         grants = UserRoleAssignment.objects.filter(
@@ -47,14 +52,11 @@ class HasPermissionCode(BasePermission):
             Q(valid_until__isnull=True) | Q(valid_until__gt=timezone.now())
         )
         if scope_type == "global":
-            scope_match = grants.filter(scope_type="global")
-        else:
-            scope_match = grants.filter(scope_type__in=["global", scope_type])
-            if scope_type != "global":
-                scope_match = scope_match.filter(
-                    Q(scope_type="global") | Q(scope_public_id=scope_id)
-                )
-        return scope_match.exists()
+            return grants.filter(scope_type="global").exists()
+
+        matching = grants.filter(scope_type=scope_type, scope_public_id=scope_id)
+        global_grants = grants.filter(scope_type="global")
+        return matching.exists() or global_grants.exists()
 
     def has_object_permission(self, request, view, obj):
         if not self.has_permission(request, view):

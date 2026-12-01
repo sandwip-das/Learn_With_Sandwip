@@ -2,7 +2,7 @@ from django.db.models import Prefetch, Q
 from django.utils import timezone
 from rest_framework import generics, serializers
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 
 from apps.academic.models import Enrollment, EnrollmentStatus, LessonProgress, ProgressStatus
 from apps.learning.models import (
@@ -21,7 +21,7 @@ def requested_language(request):
 
 class CourseListView(generics.ListAPIView):
     serializer_class = CourseSerializer
-    permission_classes = [AllowAny]
+    permission_classes = []
     search_fields = ["code", "slug", "translations__title", "translations__description"]
     ordering_fields = ["published_at", "created_at", "estimated_duration_minutes"]
     ordering = ["-published_at", "id"]
@@ -44,7 +44,7 @@ class CourseListView(generics.ListAPIView):
 
 class CourseDetailView(generics.RetrieveAPIView):
     serializer_class = CourseSerializer
-    permission_classes = [AllowAny]
+    permission_classes = []
     lookup_field = "slug"
 
     def get_queryset(self):
@@ -59,13 +59,15 @@ class CourseDetailView(generics.RetrieveAPIView):
 
 class CourseLessonsView(generics.ListAPIView):
     serializer_class = LessonSerializer
-    permission_classes = [AllowAny]
+    permission_classes = []
     queryset = Lesson.objects.none()
     pagination_class = None
 
     def get_queryset(self):
         language = requested_language(self.request)
         visible_lessons = Q(access_type="free") | Q(access_type="preview")
+        if self.request.user.is_authenticated and not getattr(self.request.user, "can_authenticate", True):
+            return Lesson.objects.none()
         if self.request.user.is_authenticated:
             enrolled_courses = Enrollment.objects.filter(
                 student=self.request.user,
@@ -82,8 +84,9 @@ class CourseLessonsView(generics.ListAPIView):
             queryset=LessonTranslation.objects.filter(language_code=language).prefetch_related(
                 Prefetch("content_blocks", queryset=LessonContentBlock.objects.filter(
                     is_visible=True,
-                    asset__scan_status=AssetScanStatus.CLEAN,
-                    asset__visibility=AssetVisibility.PUBLIC,
+                ).filter(
+                    Q(asset__isnull=True)
+                    | Q(asset__scan_status=AssetScanStatus.CLEAN, asset__visibility=AssetVisibility.PUBLIC)
                 ).select_related("asset"))
             ),
         ))
@@ -92,6 +95,7 @@ class CourseLessonsView(generics.ListAPIView):
 class MyEnrollmentsView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = CourseSerializer
+    pagination_class = None
     queryset = Enrollment.objects.none()
 
     def get_queryset(self):
@@ -118,6 +122,7 @@ class MyEnrollmentsView(generics.ListAPIView):
 class MyProgressView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
     serializer_class = LessonSerializer
+    pagination_class = None
     queryset = LessonProgress.objects.none()
 
     def get_queryset(self):
@@ -171,25 +176,30 @@ class LessonProgressView(generics.GenericAPIView):
         if enrollment is None:
             raise PermissionDenied("An active course enrollment is required to track progress.")
 
-        requested_status = request.data.get("status", ProgressStatus.COMPLETED)
-        if requested_status not in {ProgressStatus.IN_PROGRESS, ProgressStatus.COMPLETED}:
-            raise ValidationError({"status": "Expected in_progress or completed."})
+        input_serializer = self.get_serializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
+        requested_status = input_serializer.validated_data["status"]
         now = timezone.now()
-        progress, _ = LessonProgress.objects.update_or_create(
+        progress, created = LessonProgress.objects.get_or_create(
             student=request.user,
             lesson=lesson,
             enrollment=enrollment,
             defaults={
                 "progress_status": requested_status,
-                "started_at": now if not progress.started_at else progress.started_at,
-                "completed_at": (
-                    progress.completed_at or now
-                    if requested_status == ProgressStatus.COMPLETED
-                    else None
-                ),
+                "started_at": now,
+                "completed_at": now if requested_status == ProgressStatus.COMPLETED else None,
                 "last_accessed_at": now,
             },
         )
+        if not created:
+            progress.progress_status = requested_status
+            progress.started_at = progress.started_at or now
+            if requested_status == ProgressStatus.COMPLETED:
+                progress.completed_at = progress.completed_at or now
+            else:
+                progress.completed_at = None
+            progress.last_accessed_at = now
+            progress.save(update_fields=["progress_status", "started_at", "completed_at", "last_accessed_at", "updated_at"])
         return Response({
             "lesson_public_id": str(lesson.public_id),
             "status": progress.progress_status,
